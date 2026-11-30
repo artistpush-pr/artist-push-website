@@ -233,19 +233,12 @@
                 <input type="radio" name="payment-method" value="cardinity" style="accent-color:#00FF85;">
                 <span>Pay by Card <span class="pm-proc">(Cardinity)</span></span>
               </label>
-              <label data-pm-label="paypal" class="pm-option">
-                <input type="radio" name="payment-method" value="paypal" style="accent-color:#00FF85;">
-                <span>PayPal</span>
-              </label>
             </div>
             <div data-pm-cardinity style="display:none;background:#0f0f0f;border:1px solid #1e1e1e;border-radius:10px;padding:18px;margin-bottom:18px;">
               <p style="margin:0;color:#b0b0b0;font-size:14px;line-height:1.6;">You will be redirected to a secure Cardinity payment page to complete your card payment with 3-D Secure.</p>
             </div>
             <!-- Hidden — card-errors div kept for backward compat with handlePayment() -->
             <div id="card-errors" role="alert" style="display:none;color:#ff4444;font-size:0.85rem;margin-top:8px;"></div>
-            <div data-pm-paypal style="display:none;background:#0f0f0f;border:1px solid #1e1e1e;border-radius:10px;padding:18px;margin-bottom:18px;">
-              <p style="margin:0;color:#b0b0b0;font-size:14px;line-height:1.6;">Place your order to receive payment instructions by email. Order is created in <strong style="color:#00FF85;">Unpaid</strong> status until you complete the PayPal transfer.</p>
-            </div>
             <div data-pm-hipay style="display:block;background:#0f0f0f;border:1px solid #1e1e1e;border-radius:10px;padding:18px;margin-bottom:18px;">
               <p style="margin:0 0 14px;color:#b0b0b0;font-size:14px;line-height:1.6;">Pay securely with your card via <strong style="color:#00FF85;">HiPay</strong>. Apple Pay &middot; Google Pay &middot; Visa / Mastercard / Amex.</p>
               <div id="hipay-card-container" style="background:#fff;border:1px solid #2a2a2a;border-radius:10px;padding:12px;min-height:200px;"></div>
@@ -400,7 +393,7 @@
     </div>
     <div class="fl-col">
       <h5>Accepted payments</h5>
-      <p class="fl-pay-row"><span class="fl-pay">VISA</span><span class="fl-pay fl-mc">MC</span><span class="fl-pay fl-amex">AMEX</span><span class="fl-pay fl-pp">PayPal</span><span class="fl-pay fl-crypto">BTC</span></p>
+      <p class="fl-pay-row"><span class="fl-pay">VISA</span><span class="fl-pay fl-mc">MC</span><span class="fl-pay fl-amex">AMEX</span><span class="fl-pay fl-crypto">BTC</span></p>
       
     </div>
   </div>
@@ -455,14 +448,14 @@
       } catch (e) {}
       window.__boPayNotice = st === 'canceled'
         ? 'Payment was cancelled. Your cart is saved, you can try again.'
-        : 'Your bank did not approve this payment, and no money was taken. Please check the card details and try again, use another card, or choose PayPal.';
+        : 'Your bank did not approve this payment, and no money was taken. Please check the card details and try again, use another card, or try the other card payment option.';
       history.replaceState(null, '', location.pathname);
     })();
   </script>
   <script src="auth.js"></script>
   <script src="script.js?v=20260910c"></script>
   <script src="vat.js"></script>
-  <script src="checkout-api.js?v=20261124"></script>
+  <script src="checkout-api.js?v=20261130"></script>
   <script>
     (function () {
       var country = document.getElementById('billing-country');
