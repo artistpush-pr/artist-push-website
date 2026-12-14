@@ -446,6 +446,7 @@
           localStorage.setItem(Cart.STORAGE_KEY, JSON.stringify(snap.items));
         }
       } catch (e) {}
+      window.__boPayDeclined = st !== 'canceled';
       window.__boPayNotice = st === 'canceled'
         ? 'Payment was cancelled. Your cart is saved, you can try again.'
         : 'Your bank did not approve this payment, and no money was taken. Please check the card details and try again, use another card, or try the other card payment option.';
@@ -455,7 +456,7 @@
   <script src="auth.js"></script>
   <script src="script.js?v=20260910c"></script>
   <script src="vat.js"></script>
-  <script src="checkout-api.js?v=20261214b"></script>
+  <script src="checkout-api.js?v=20261214c"></script>
   <script>
     (function () {
       var country = document.getElementById('billing-country');
@@ -476,6 +477,8 @@
       if (window.__boPayNotice) {
         var box = document.createElement('div');
         box.setAttribute('role', 'alert');
+        box.id = 'bo-pay-notice';
+        if (window.__boPayDeclined) box.setAttribute('data-declined', '1');
         box.style.cssText = 'background:rgba(255,68,68,.08);border:1px solid rgba(255,68,68,.45);color:#ffb3b3;border-radius:10px;padding:14px 16px;margin-bottom:20px;font-size:0.92rem;line-height:1.5;';
         box.textContent = window.__boPayNotice;
         var first = document.querySelector('.checkout-grid .checkout-form-section');

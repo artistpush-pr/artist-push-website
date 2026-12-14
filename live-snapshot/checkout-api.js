@@ -163,6 +163,30 @@ function abandonCheckout(){try{var email=document.getElementById('email').value.
   var EUROPE=['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH','MC','SM','AD','VA','GI','IM','JE','GG'];
   var ORDER_EUROPE=['cardinity','hipay'];
   var ORDER_ROW=['hipay','cardinity'];
+  // Cardinity has never completed a payment for a US card (0 of 6), so buyers
+  // from the US and Canada are not offered it at all (Yana, 14.12.2026). Both the
+  // visitor's location and the billing country they pick count.
+  var NO_CARDINITY=['US','CA'];
+  var geoCountry='';
+  function syncCardinity(){
+    var container=document.querySelector('.payment-method-toggle');
+    var lbl=container&&container.querySelector('[data-pm-label="cardinity"]');
+    if(!lbl) return;
+    var bc=(document.getElementById('billing-country')||{}).value||'';
+    var hide=NO_CARDINITY.indexOf(geoCountry)>-1||NO_CARDINITY.indexOf(bc)>-1;
+    lbl.style.display=hide?'none':'';
+    if(hide){
+      var r=lbl.querySelector('input[name="payment-method"]');
+      var h=container.querySelector('[data-pm-label="hipay"] input[name="payment-method"]');
+      if(r&&r.checked&&h){h.checked=true;h.dispatchEvent(new Event('change',{bubbles:true}));}
+    }
+    var note=document.getElementById('bo-pay-notice');
+    if(note&&note.getAttribute('data-declined')==='1'){
+      note.textContent=hide
+        ? 'Your bank did not approve this payment, and no money was taken. Please check the card details and try again, or use another card.'
+        : 'Your bank did not approve this payment, and no money was taken. Please check the card details and try again, use another card, or try the other card payment option.';
+    }
+  }
   function applyOrder(order){
     var container=document.querySelector('.payment-method-toggle');
     if(!container) return;
@@ -175,10 +199,14 @@ function abandonCheckout(){try{var email=document.getElementById('email').value.
     if(badge&&firstLbl){badge.textContent='Recommended';firstLbl.appendChild(badge);}
     var first=firstLbl&&firstLbl.querySelector('input[name="payment-method"]');
     if(first){first.checked=true;first.dispatchEvent(new Event('change',{bubbles:true}));}
+    syncCardinity();
   }
   function run(){
+    var bcEl=document.getElementById('billing-country');
+    if(bcEl) bcEl.addEventListener('change',syncCardinity);
     fetch(API_URL+'/api/geo').then(function(r){return r.json()}).then(function(g){
-      applyOrder(g&&EUROPE.indexOf(String(g.country||'').toUpperCase())>-1?ORDER_EUROPE:ORDER_ROW);
+      geoCountry=String(g&&g.country||'').toUpperCase();
+      applyOrder(EUROPE.indexOf(geoCountry)>-1?ORDER_EUROPE:ORDER_ROW);
     }).catch(function(){applyOrder(ORDER_ROW)});
   }
   if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',run)}else{run()}
