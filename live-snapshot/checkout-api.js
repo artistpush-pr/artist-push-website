@@ -153,12 +153,16 @@ function abandonCheckout(){try{var email=document.getElementById('email').value.
   } else { setup(); }
 })();
 
-// ── Payment method ordering by billing region ──────────────────────────────
-// US visitors: HiPay first; everyone else: Cardinity first. Falls back to
-// the rest-of-world order if the geo endpoint is unavailable.
+// ── Payment method ordering by visitor region ──────────────────────────────
+// Cardinity runs its own mandatory 3-D Secure page: it works for European cards
+// (9 of 14 paid) and has never worked for a US card (0 of 6). HiPay skips 3-D
+// Secure outside Europe since 14.12.2026. So: Europe sees Cardinity first,
+// everyone else HiPay first. Most buyers are from the US, so HiPay is also the
+// fallback when the geo endpoint is unavailable.
 (function(){
-  var ORDER_US=['hipay','cardinity'];
-  var ORDER_ROW=['cardinity','hipay'];
+  var EUROPE=['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO','GB','CH','MC','SM','AD','VA','GI','IM','JE','GG'];
+  var ORDER_EUROPE=['cardinity','hipay'];
+  var ORDER_ROW=['hipay','cardinity'];
   function applyOrder(order){
     var container=document.querySelector('.payment-method-toggle');
     if(!container) return;
@@ -166,12 +170,15 @@ function abandonCheckout(){try{var email=document.getElementById('email').value.
       var lbl=container.querySelector('[data-pm-label="'+v+'"]');
       if(lbl) container.appendChild(lbl);
     });
-    var first=container.querySelector('[data-pm-label="'+order[0]+'"] input[name="payment-method"]');
+    var firstLbl=container.querySelector('[data-pm-label="'+order[0]+'"]');
+    var badge=container.querySelector('.pm-badge');
+    if(badge&&firstLbl){badge.textContent='Recommended';firstLbl.appendChild(badge);}
+    var first=firstLbl&&firstLbl.querySelector('input[name="payment-method"]');
     if(first){first.checked=true;first.dispatchEvent(new Event('change',{bubbles:true}));}
   }
   function run(){
     fetch(API_URL+'/api/geo').then(function(r){return r.json()}).then(function(g){
-      applyOrder(g&&g.country==='US'?ORDER_US:ORDER_ROW);
+      applyOrder(g&&EUROPE.indexOf(String(g.country||'').toUpperCase())>-1?ORDER_EUROPE:ORDER_ROW);
     }).catch(function(){applyOrder(ORDER_ROW)});
   }
   if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',run)}else{run()}
