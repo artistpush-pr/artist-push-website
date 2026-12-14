@@ -531,7 +531,7 @@ async function createHipayOrder(env, opts) {
   params.append("payment_product", opts.paymentProduct || "visa");
   params.append("operation", "Sale");
   params.append("eci", "7");
-  params.append("authentication_indicator", "2");
+  params.append("authentication_indicator", opts.authIndicator === "0" ? "0" : "2");
   params.append("device_channel", String("02"));
   const b = opts.browser || {};
   const browserInfo = {
@@ -642,6 +642,70 @@ function hipayDeclineText(status, reason) {
   return text.slice(0, 300);
 }
 __name(hipayDeclineText, "hipayDeclineText");
+// 3-D Secure stays mandatory where the law or the issuers demand it: EEA and UK
+// (PSD2 / SCA), the European microstates and Switzerland, and India. Everywhere
+// else it is optional, and forcing it was costing most of the failed payments
+// (Yana, 14.12.2026). HIPAY_3DS_BYPASS_NON_EU = "0" restores "always".
+var HIPAY_SCA_COUNTRIES = new Set([
+  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
+  "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+  "IS", "LI", "NO", "GB", "CH", "MC", "SM", "AD", "VA", "GI", "IM", "JE", "GG",
+  "IN"
+]);
+function hipayAuthIndicator(env, cardCountry, billingCountry) {
+  if (env.HIPAY_3DS_BYPASS_NON_EU !== "1") return "2";
+  const bill = String(billingCountry || "").trim().toUpperCase();
+  const card = String(cardCountry || "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(bill) || HIPAY_SCA_COUNTRIES.has(bill)) return "2";
+  if (card && (!/^[A-Z]{2}$/.test(card) || HIPAY_SCA_COUNTRIES.has(card))) return "2";
+  return "0";
+}
+__name(hipayAuthIndicator, "hipayAuthIndicator");
+// Confirmation email + Google Sheets row for a HiPay order that has just become paid.
+async function hipayPostPay(env, orderId) {
+  try {
+    const order = await env.DB.prepare(
+      `SELECT o.order_number, o.total_amount, o.currency, o.created_at, c.email
+         FROM orders o JOIN customers c ON o.customer_id = c.id
+        WHERE o.id = ?`
+    ).bind(orderId).first();
+    if (!order) return;
+    const itemsResult = await env.DB.prepare(
+      `SELECT platform, service_type, service_variant, quantity, unit_price, target_url
+         FROM order_items WHERE order_id = ?`
+    ).bind(orderId).all();
+    const orderItems = (itemsResult.results || []).map((i) => ({
+      platform: i.platform,
+      serviceType: i.service_type,
+      serviceVariant: i.service_variant,
+      quantity: i.quantity,
+      unitPrice: i.unit_price,
+      targetUrl: i.target_url
+    }));
+    try {
+      await sendOrderConfirmationEmail(env, order.email, order.order_number, orderItems, order.total_amount, order.currency || "USD");
+    } catch (e) {
+      console.error("HIPAY_POSTPAY_EMAIL_ERROR", e.message);
+    }
+    if (env.SHEETS_WEBHOOK_URL) {
+      const resp = await fetch(env.SHEETS_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber: order.order_number,
+          date: (order.created_at || "").slice(0, 10),
+          email: order.email,
+          items: orderItems,
+          paymentMethod: "hipay"
+        })
+      });
+      console.log("SHEETS_WEBHOOK_SENT_HIPAY", order.order_number, resp.status);
+    }
+  } catch (e) {
+    console.error("HIPAY_POSTPAY_ERROR", e.message);
+  }
+}
+__name(hipayPostPay, "hipayPostPay");
 async function recordPaymentError(env, orderId, text) {
   try {
     await env.DB.prepare(
@@ -1290,50 +1354,15 @@ var index_default = {
               console.log("HIPAY_WEBHOOK_ALREADY_PAID", orderId);
               return new Response("ok", { status: 200 });
             }
-            await env.DB.prepare(
+            const paidNow = await env.DB.prepare(
               `UPDATE orders
                   SET payment_status = 'paid',
                       status = CASE WHEN status = 'pending' THEN 'processing' ELSE status END,
                       hipay_transaction_ref = ?,
                       updated_at = datetime('now')
-                WHERE id = ?`
+                WHERE id = ? AND payment_status != 'paid'`
             ).bind(transactionRef || null, orderId).run();
-            if (env.SHEETS_WEBHOOK_URL) {
-              ctx.waitUntil((async () => {
-                try {
-                  const order = await env.DB.prepare(
-                    `SELECT o.order_number, o.created_at, c.email
-                       FROM orders o JOIN customers c ON o.customer_id = c.id
-                      WHERE o.id = ?`
-                  ).bind(orderId).first();
-                  const itemsResult = await env.DB.prepare(
-                    `SELECT platform, service_type, service_variant, quantity, target_url
-                       FROM order_items WHERE order_id = ?`
-                  ).bind(orderId).all();
-                  const itemsForSheet = (itemsResult.results || []).map((i) => ({
-                    platform: i.platform,
-                    serviceType: i.service_type,
-                    serviceVariant: i.service_variant,
-                    quantity: i.quantity,
-                    targetUrl: i.target_url
-                  }));
-                  const resp = await fetch(env.SHEETS_WEBHOOK_URL, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      orderNumber: order.order_number,
-                      date: (order.created_at || "").slice(0, 10),
-                      email: order.email,
-                      items: itemsForSheet,
-                      paymentMethod: "hipay"
-                    })
-                  });
-                  console.log("SHEETS_WEBHOOK_SENT_HIPAY", order.order_number, resp.status);
-                } catch (e) {
-                  console.error("SHEETS_WEBHOOK_ERROR_HIPAY", e.message);
-                }
-              })());
-            }
+            if (paidNow.meta && paidNow.meta.changes > 0) ctx.waitUntil(hipayPostPay(env, orderId));
             return new Response("ok", { status: 200 });
           }
           if (state === "refunded" || status === "124" || status === "125") {
@@ -1727,6 +1756,7 @@ var index_default = {
               city: body.city || null,
               zipcode: body.zipcode || null,
               state: String(billingCountry || "").toUpperCase() === "US" && body.state ? String(body.state).slice(0, 2).toUpperCase() : null,
+              authIndicator: hipayAuthIndicator(env, body.hipayCardCountry, billingCountry),
               ipAddress,
               userAgent,
               acceptHeader: request.headers.get("Accept") || "text/html",
@@ -1749,11 +1779,14 @@ var index_default = {
               orderId
             ).run();
             if (hipayResult.state === "completed") {
-              await env.DB.prepare(
+              // The "WHERE != paid" guard makes this and the webhook mutually exclusive,
+              // so the email and the Sheets row go out exactly once.
+              const paidNow = await env.DB.prepare(
                 `UPDATE orders SET payment_status = 'paid',
                                     status = CASE WHEN status = 'pending' THEN 'processing' ELSE status END
-                  WHERE id = ?`
+                  WHERE id = ? AND payment_status != 'paid'`
               ).bind(orderId).run();
+              if (paidNow.meta && paidNow.meta.changes > 0) ctx.waitUntil(hipayPostPay(env, orderId));
             }
             // A decline that comes back synchronously has no forwardUrl, and the
             // checkout would otherwise send the buyer to /success. Route them to

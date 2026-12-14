@@ -5,6 +5,9 @@ compatibility_date = "2024-12-01"
 [vars]
 CORS_ORIGIN = "https://breakoutmusic.io"
 HIPAY_ACCOUNT_ID = "1346593"
+# 14.12.2026 (Yana): skip 3-D Secure for cards issued outside EEA/UK/CH/India.
+# "0" = force 3-D Secure for every card again.
+HIPAY_3DS_BYPASS_NON_EU = "1"
 HIPAY_BASE_URL = "https://secure-gateway.hipay-tpp.com/rest/v1"
 HIPAY_VAULT_URL = "https://secure2-vault.hipay-tpp.com/rest/v2"
 SITE_ORIGIN = "https://breakoutmusic.io"
